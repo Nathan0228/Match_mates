@@ -1,17 +1,31 @@
-// Cloudflare Pages Functions: keep the Go API behind the same public origin.
-export async function onRequest(context) {
-  const origin = context.env.API_ORIGIN
-  if (!origin) return Response.json({ error: 'API_ORIGIN 尚未配置' }, { status: 503 })
-  const incoming = new URL(context.request.url)
-  const upstream = new URL(incoming.pathname + incoming.search, origin)
-  const headers = new Headers(context.request.headers)
-  headers.set('X-Forwarded-Proto', incoming.protocol.replace(':', ''))
+// Pages forwards only /api/* so cookies stay on the frontend's hostname.
+export async function onRequest({ env, request }) {
+  const incoming = new URL(request.url)
+  let upstream
+  try {
+    upstream = new URL(env.API_ORIGIN)
+    if (upstream.protocol !== 'https:' || upstream.origin === incoming.origin ||
+        upstream.pathname !== '/' || upstream.search || upstream.hash || upstream.username || upstream.password) {
+      throw new Error()
+    }
+  } catch {
+    return Response.json({ error: 'API_ORIGIN 配置错误' }, { status: 503 })
+  }
+  upstream.pathname = incoming.pathname
+  upstream.search = incoming.search
+  const headers = new Headers(request.headers)
   headers.delete('host')
-  const response = await fetch(upstream, {
-    method: context.request.method,
-    headers,
-    body: ['GET', 'HEAD'].includes(context.request.method) ? undefined : context.request.body,
-    redirect: 'manual',
-  })
-  return new Response(response.body, { status: response.status, headers: response.headers })
+  headers.set('X-Forwarded-Proto', incoming.protocol.slice(0, -1))
+  try {
+    const response = await fetch(upstream, {
+      method: request.method,
+      headers,
+      body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body,
+      redirect: 'manual',
+      cache: 'no-store',
+    })
+    return new Response(response.body, { status: response.status, headers: response.headers })
+  } catch {
+    return Response.json({ error: '后端服务暂时不可用' }, { status: 502 })
+  }
 }

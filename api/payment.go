@@ -353,7 +353,7 @@ func (a *App) redeemCode(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "会费已完成")
 		return
 	}
-	if err := addNotification(tx, u.ID, "membership_redeemed", code.ID, "会费已完成", "兑换码使用成功，会费步骤已完成。", "payment", time.Now().Unix()); err != nil {
+	if err := a.addNotification(tx, u.ID, "membership_redeemed", code.ID, "会费已完成", "兑换码使用成功，会费步骤已完成。", "payment", time.Now().Unix()); err != nil {
 		fail(w, 500, "兑换失败")
 		return
 	}

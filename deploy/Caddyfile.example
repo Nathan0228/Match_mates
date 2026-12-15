@@ -1,0 +1,9 @@
+# 将这个独立站点块加入已有的 Caddyfile，替换域名。
+api.example.com {
+    handle /api/* {
+        reverse_proxy 127.0.0.1:18080
+    }
+    handle {
+        respond 404
+    }
+}

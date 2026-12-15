@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -42,4 +43,15 @@ func loadDotEnv(path string) error {
 		}
 	}
 	return scanner.Err()
+}
+
+func validateProduction(origin, admin string) error {
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || origin != "https://"+u.Host {
+		return errors.New("FRONTEND_ORIGIN must be an HTTPS origin without path or trailing slash")
+	}
+	if !validEmail(admin) {
+		return errors.New("ADMIN_EMAIL must use @mails.ucas.ac.cn")
+	}
+	return nil
 }

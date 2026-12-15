@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { intentLabel } from '../../../data/preferences'
 import Avatar from '../../../components/Avatar'
 import formatTime from './formatTime'
 
@@ -23,12 +24,13 @@ export default function UserDetail({ detail, loading, busy, onStatusChange }) {
   }
 
   return <div className="admin-review-detail admin-user-detail">
-    <div className="admin-user-identity"><Avatar person={user} className="admin-user-avatar" /><div><span className="section-kicker">USER PROFILE</span><h3>{user.nickname}</h3><p>{user.email}</p></div><span className={`admin-user-status ${suspended ? 'suspended' : user.status === 'active' && user.matching_enabled !== false ? 'active' : ''}`}>{statusName}</span></div>
+    <div className="admin-user-identity"><Avatar person={user} className="admin-user-avatar" /><div><h3>{user.nickname}</h3><p>{user.email}</p></div><span className={`admin-user-status ${suspended ? 'suspended' : user.status === 'active' && user.matching_enabled !== false ? 'active' : ''}`}>{statusName}</span></div>
     <dl className="admin-review-fields">
       <div><dt>用户 ID</dt><dd>{user.id}</dd></div><div><dt>注册时间</dt><dd>{formatTime(detail.created_at)}</dd></div>
       <div><dt>性别 / 交友倾向</dt><dd>{genderName(user.gender)} / {genderName(user.seeking)}</dd></div><div><dt>专业 / 校区</dt><dd>{user.major || '未填写'} / {user.campus || '未填写'}</dd></div>
       <div><dt>校园邮箱</dt><dd>{user.email_verified ? '已验证' : '未验证'}</dd></div><div><dt>会费</dt><dd>{user.paid ? '已完成' : '未完成'}</dd></div>
       <div><dt>学生证</dt><dd>{cardName(user.card_status)}</dd></div><div><dt>账号</dt><dd>{suspended ? `停用于 ${formatTime(detail.suspended_at)}` : '正常'}</dd></div>
+      <div><dt>交友目标</dt><dd>{intentLabel(preferences.intent) || '未填写'}</dd></div>
       <div><dt>匹配展示</dt><dd>{user.matching_enabled === false ? '已暂停' : '已开启'}</dd></div>
     </dl>
     {suspended && <p className="admin-user-reason"><strong>停用原因：</strong>{detail.suspension_reason}</p>}

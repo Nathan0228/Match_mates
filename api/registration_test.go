@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,12 +8,11 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
-	_ "modernc.org/sqlite"
 )
 
 func TestRegistrationLocksGenderAndSeeking(t *testing.T) {
 	t.Setenv("SMTP_HOST", "")
-	db, err := sql.Open("sqlite", ":memory:")
+	db, err := testDatabase(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +78,7 @@ func TestRegistrationLocksGenderAndSeeking(t *testing.T) {
 }
 
 func TestLegacyAccountCanSetDirectionOnce(t *testing.T) {
-	db, err := sql.Open("sqlite", ":memory:")
+	db, err := testDatabase(t)
 	if err != nil {
 		t.Fatal(err)
 	}

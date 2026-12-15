@@ -6,10 +6,10 @@ COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/matchmates .
 
 FROM alpine:3.22
-RUN addgroup -S app && adduser -S app -G app && mkdir /data && chown app:app /data
+RUN apk add --no-cache ca-certificates && addgroup -S -g 10001 app && adduser -S -u 10001 app -G app && mkdir /data && chown app:app /data
 USER app
 WORKDIR /data
 COPY --from=build /out/matchmates /usr/local/bin/matchmates
-ENV APP_ENV=production DB_PATH=/data/matchmates.db UPLOAD_DIR=/data/uploads PORT=8080
-EXPOSE 8080
+ENV APP_ENV=production DB_DRIVER=mariadb UPLOAD_DIR=/data/uploads PORT=18080
+EXPOSE 18080
 CMD ["matchmates"]

@@ -17,9 +17,9 @@ export default function Safety() {
           <span className="orbit orbit-a">真实身份</span><span className="orbit orbit-b">自主选择</span><span className="orbit orbit-c">隐私保护</span>
         </Reveal>
         <Reveal className="safety-copy" delay={80}>
-          <span className="section-kicker">A SAFER SPACE</span>
+
           <h2>让靠近，<br />从<em>安心</em>开始。</h2>
-          <p>认真交友，需要一点信任，也需要边界感。我们让每一步都清楚、可控。</p>
+
           <div className="safety-list">{safeguards.map(Item => <div key={Item.title}><Item.icon size={22} /><span><strong>{Item.title}</strong><small>{Item.text}</small></span></div>)}</div>
         </Reveal>
       </div>

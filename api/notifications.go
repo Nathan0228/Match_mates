@@ -47,8 +47,8 @@ func (a *App) registerNotificationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/announcements", a.adminPublishAnnouncement)
 }
 
-func addNotification(q notificationExec, userID, kind, entityID, title, body, target string, when int64) error {
-	_, err := q.Exec(`INSERT OR IGNORE INTO notifications(user_id,kind,entity_id,title,body,target,created_at) VALUES(?,?,?,?,?,?,?)`, userID, kind, entityID, title, body, target, when)
+func (a *App) addNotification(q notificationExec, userID, kind, entityID, title, body, target string, when int64) error {
+	_, err := q.Exec(`INSERT INTO notifications(user_id,kind,entity_id,title,body,target,created_at) VALUES(?,?,?,?,?,?,?)`+a.upsert("user_id,kind,entity_id"), userID, kind, entityID, title, body, target, when)
 	return err
 }
 
@@ -57,8 +57,7 @@ func (a *App) addAdminNotification(q notificationExec, kind, entityID, title, bo
 		return nil
 	}
 	_, err := q.Exec(`INSERT INTO notifications(user_id,kind,entity_id,title,body,target,created_at)
-		SELECT id,?,?,?,?,?,? FROM users WHERE email=? AND suspended_at=0
-		ON CONFLICT(user_id,kind,entity_id) DO UPDATE SET title=excluded.title,body=excluded.body,target=excluded.target,created_at=excluded.created_at,read_at=0`, kind, entityID, title, body, target, when, a.adminEmail)
+		SELECT id,?,?,?,?,?,? FROM users WHERE email=? AND suspended_at=0`+a.upsert("user_id,kind,entity_id", "title", "body", "target", "created_at", "read_at"), kind, entityID, title, body, target, when, a.adminEmail)
 	return err
 }
 
@@ -71,14 +70,14 @@ func (a *App) syncAdminNotifications(userID string) error {
 		AND NOT EXISTS (SELECT 1 FROM payment_orders WHERE id=notifications.entity_id AND status='submitted')`, userID); err != nil {
 		return err
 	}
-	if _, err := a.db.Exec(`INSERT OR IGNORE INTO notifications(user_id,kind,entity_id,title,body,target,created_at)
-		SELECT ?,'admin_card_pending',id,'学生证待审核',nickname||'提交了学生证，等待审核。','admin:queue',card_submitted_at
-		FROM users WHERE card_status='pending'`, userID); err != nil {
+	if _, err := a.db.Exec(`INSERT INTO notifications(user_id,kind,entity_id,title,body,target,created_at)
+		SELECT ?,'admin_card_pending',id,'学生证待审核',concat(nickname,'提交了学生证，等待审核。'),'admin:queue',card_submitted_at
+		FROM users WHERE card_status='pending'`+a.upsert("user_id,kind,entity_id"), userID); err != nil {
 		return err
 	}
-	_, err := a.db.Exec(`INSERT OR IGNORE INTO notifications(user_id,kind,entity_id,title,body,target,created_at)
-		SELECT ?,'admin_payment_pending',o.id,'会费待核款',u.nickname||'提交了付款信息，等待核对。','admin:payments',o.submitted_at
-		FROM payment_orders o JOIN users u ON u.id=o.user_id WHERE o.status='submitted'`, userID)
+	_, err := a.db.Exec(`INSERT INTO notifications(user_id,kind,entity_id,title,body,target,created_at)
+		SELECT ?,'admin_payment_pending',o.id,'会费待核款',concat(u.nickname,'提交了付款信息，等待核对。'),'admin:payments',o.submitted_at
+		FROM payment_orders o JOIN users u ON u.id=o.user_id WHERE o.status='submitted'`+a.upsert("user_id,kind,entity_id"), userID)
 	return err
 }
 
@@ -166,7 +165,7 @@ func (a *App) readAllNotifications(w http.ResponseWriter, r *http.Request) {
 	send(w, 200, map[string]bool{"read": true})
 }
 
-func addMutualMatchNotifications(tx *sql.Tx, u, target User) error {
+func (a *App) addMutualMatchNotifications(tx *sql.Tx, u, target User) error {
 	var uCount, targetCount int
 	query := `SELECT COUNT(*) FROM likes mine JOIN likes theirs ON theirs.from_id=mine.to_id AND theirs.to_id=mine.from_id WHERE mine.from_id=?`
 	if err := tx.QueryRow(query, u.ID).Scan(&uCount); err != nil {
@@ -176,8 +175,8 @@ func addMutualMatchNotifications(tx *sql.Tx, u, target User) error {
 		return err
 	}
 	now := time.Now().Unix()
-	if err := addNotification(tx, u.ID, "mutual_match", target.ID, "有新的双向心动", fmt.Sprintf("你已与 %d 位同学互相表达想认识。%s 的校园邮箱已解锁，前往双向心动查看。", uCount, target.Nickname), "matches", now); err != nil {
+	if err := a.addNotification(tx, u.ID, "mutual_match", target.ID, "有新的双向心动", fmt.Sprintf("你已与 %d 位同学互相表达想认识。%s 的校园邮箱已解锁，前往双向心动查看。", uCount, target.Nickname), "matches", now); err != nil {
 		return err
 	}
-	return addNotification(tx, target.ID, "mutual_match", u.ID, "有新的双向心动", fmt.Sprintf("你已与 %d 位同学互相表达想认识。%s 的校园邮箱已解锁，前往双向心动查看。", targetCount, u.Nickname), "matches", now)
+	return a.addNotification(tx, target.ID, "mutual_match", u.ID, "有新的双向心动", fmt.Sprintf("你已与 %d 位同学互相表达想认识。%s 的校园邮箱已解锁，前往双向心动查看。", targetCount, u.Nickname), "matches", now)
 }

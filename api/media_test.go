@@ -1,19 +1,16 @@
 package main
 
 import (
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
-
-	_ "modernc.org/sqlite"
 )
 
 func TestMediaShelfProfileAndCandidate(t *testing.T) {
-	db, err := sql.Open("sqlite", ":memory:")
+	db, err := testDatabase(t)
 	if err != nil {
 		t.Fatal(err)
 	}

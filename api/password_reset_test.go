@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,12 +9,11 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
-	_ "modernc.org/sqlite"
 )
 
 func TestPasswordResetInvalidatesSessionsAndCode(t *testing.T) {
 	t.Setenv("SMTP_HOST", "")
-	db, err := sql.Open("sqlite", ":memory:")
+	db, err := testDatabase(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +96,7 @@ func TestPasswordResetInvalidatesSessionsAndCode(t *testing.T) {
 }
 
 func TestPasswordResetExpiresAndLimitsAttempts(t *testing.T) {
-	db, err := sql.Open("sqlite", ":memory:")
+	db, err := testDatabase(t)
 	if err != nil {
 		t.Fatal(err)
 	}

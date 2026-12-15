@@ -1,31 +1,28 @@
-import { useState } from 'react'
-import { Check, Clock3, RefreshCw, ShieldCheck, UsersRound, X } from 'lucide-react'
+import { ArrowUpRight, ClipboardCheck, CreditCard } from 'lucide-react'
 
-export default function AdminOverview({ summary, onRefresh }) {
-  const [refreshing, setRefreshing] = useState(false)
-
-  async function handleRefresh() {
-    if (refreshing) return
-    setRefreshing(true)
-    const minimumAnimation = new Promise(resolve => window.setTimeout(resolve, 600))
-    try { await onRefresh() }
-    finally { await minimumAnimation; setRefreshing(false) }
-  }
-
-  return <>
-    <div className="admin-heading">
-      <div><span className="section-kicker">ADMIN CENTER</span><h2>管理中心</h2><p className="dash-description">查看用户、审核入驻与核对会费，维护安心的交友环境。</p></div>
-      <button className={`admin-refresh ${refreshing ? 'is-refreshing' : ''}`} type="button" onClick={handleRefresh} disabled={refreshing} aria-busy={refreshing}><RefreshCw size={15} /> {refreshing ? '刷新中…' : '刷新数据'}</button>
+export default function AdminOverview({ summary, open, onUsers }) {
+  const counts = [
+    ['注册用户', 'total_users', 'all'], ['近 7 天注册', 'recent_users', 'recent'],
+    ['参与匹配', 'active_users', 'active'], ['暂停匹配', 'paused_users', 'paused'],
+    ['已完成会费', 'paid_users', 'paid'], ['证件已通过', 'approved_cards', 'approved'],
+    ['需重新提交', 'rejected_cards', 'rejected'], ['已停用', 'suspended_users', 'suspended'],
+  ]
+  return <div className="overview">
+    <div className="overview-tasks">
+      {[['queue', ClipboardCheck, '待审核学生证', 'pending_reviews'], ['payments', CreditCard, '待核款订单', 'pending_payments']].map(([tab, Icon, label, key]) =>
+        <button type="button" key={tab} onClick={() => open(tab)}><Icon size={20} /><span>{label}</span><strong>{summary?.[key] ?? '—'}</strong><ArrowUpRight size={16} /></button>)}
     </div>
-    <div className="admin-stats" aria-label="用户和审核概览">
-      <div><UsersRound size={19} /><span>注册用户</span><strong>{summary?.total_users ?? '—'}</strong></div>
-      <div><Clock3 size={19} /><span>待审核</span><strong>{summary?.pending_reviews ?? '—'}</strong></div>
-      <div><Clock3 size={19} /><span>待核款</span><strong>{summary?.pending_payments ?? '—'}</strong></div>
-      <div><ShieldCheck size={19} /><span>证件已通过</span><strong>{summary?.approved_cards ?? '—'}</strong></div>
-      <div><Check size={19} /><span>已完成会费</span><strong>{summary?.paid_users ?? '—'}</strong></div>
-      <div aria-label="付费成功且学生证认证成功的用户数"><UsersRound size={19} /><span>已通过用户</span><strong>{summary?.approved_users ?? '—'}</strong></div>
-      <div><X size={19} /><span>需重新提交</span><strong>{summary?.rejected_cards ?? '—'}</strong></div>
-      <div><X size={19} /><span>已停用账号</span><strong>{summary?.suspended_users ?? '—'}</strong></div>
+    <h3>用户概况</h3>
+    <div className="admin-stats">
+      {counts.map(([label, key, filter]) => <button key={key} type="button" onClick={() => onUsers(filter)}>
+        <span>{label}<ArrowUpRight size={14} /></span><strong>{summary?.[key] ?? '—'}</strong>
+      </button>)}
     </div>
-  </>
+    <h3>匹配动态</h3>
+    <div className="admin-stats match-metrics">
+      <div><span>近 7 天表达心意</span><strong>{summary?.recent_likes ?? '—'} 次</strong></div>
+      <div><span>近 7 天双向心动</span><strong>{summary?.recent_pairs ?? '—'} 对</strong></div>
+      <div><span>累计双向心动</span><strong>{summary?.mutual_pairs ?? '—'} 对</strong></div>
+    </div>
+  </div>
 }

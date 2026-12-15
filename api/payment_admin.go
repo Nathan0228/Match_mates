@@ -354,7 +354,7 @@ func (a *App) adminPaymentDecision(w http.ResponseWriter, r *http.Request) {
 	if v.Decision == "rejected" {
 		noticeTitle, noticeBody = "会费核款未通过", "付款信息未通过核对："+v.Note+"。请修改交易单号后重新提交。"
 	}
-	if err := addNotification(tx, userID, "payment_"+v.Decision, randomHex(8), noticeTitle, noticeBody, "payment", now); err != nil {
+	if err := a.addNotification(tx, userID, "payment_"+v.Decision, randomHex(8), noticeTitle, noticeBody, "payment", now); err != nil {
 		fail(w, 500, "核款失败")
 		return
 	}

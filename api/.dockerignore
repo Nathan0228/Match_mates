@@ -1,4 +1,6 @@
-.env
-.env.*
-data/
-uploads/
+*
+!go.mod
+!go.sum
+!*.go
+!mariadb.sql
+*_test.go

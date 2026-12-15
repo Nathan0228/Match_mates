@@ -47,12 +47,12 @@ export default function SettingsPage({ user, refresh, notify, onBack, onProfile,
 
   return <div className="settings-page">
     <button className="settings-back" type="button" onClick={onBack}><ArrowLeft size={16} />返回</button>
-    <div className="settings-heading"><span className="settings-heading__icon"><Settings2 size={22} /></span><div><span className="section-kicker">YOUR PREFERENCES</span><h2>设置</h2><p>按照自己的节奏使用见山。</p></div></div>
+    <div className="settings-heading"><span className="settings-heading__icon"><Settings2 size={22} /></span><div><h2>设置</h2></div></div>
 
     <section className="settings-section" aria-labelledby="settings-account-title">
       <div className="settings-section__heading"><h3 id="settings-account-title">账户与资料</h3><p>管理你的校园身份和公开介绍</p></div>
       <div className="settings-account-summary">
-        <div><span className="section-kicker">YOUR SPACE</span><h4>{user.nickname || '同学'}<span> ☀</span></h4><p>慢慢来，合适的人值得认真遇见。</p></div>
+        <div><h4>{user.nickname || '同学'}<span> ☀</span></h4></div>
         <span className={`settings-account-status ${user.status === 'active' || user.is_admin ? 'is-on' : ''}`}><i aria-hidden="true" />{user.is_admin ? '管理员' : user.status === 'active' ? '已通过审核' : '完善入驻中'}</span>
       </div>
       <div className="settings-facts"><div><span>校园邮箱</span><strong>{user.email}</strong></div><div><span>认证状态</span><strong>{user.status === 'active' ? '已通过审核' : user.email_verified ? '入驻审核中' : '邮箱待验证'}</strong></div></div>
@@ -61,10 +61,10 @@ export default function SettingsPage({ user, refresh, notify, onBack, onProfile,
     </section>
 
     <section className="settings-section" aria-labelledby="settings-matching-title">
-      <div className="settings-section__heading"><h3 id="settings-matching-title"><Sparkles size={17} />匹配与隐私</h3><p>随时暂停，准备好了再回来</p></div>
-      <div className="settings-option"><div><Checkbox label="允许展示资料并参与匹配" checked={user.matching_enabled !== false} disabled={matchingBusy} onChange={event => void updateMatching(event.target.checked)} /><p>关闭后，你的资料不再进入新的推荐，也无法浏览或表达新的想认识；已建立的双向心动仍可查看。</p></div><span className={`settings-state ${user.matching_enabled !== false ? 'is-on' : ''}`}>{user.matching_enabled !== false ? '展示中' : '已暂停'}</span></div>
+      <div className="settings-section__heading"><h3 id="settings-matching-title"><Sparkles size={17} />匹配与隐私</h3><p>随时暂停或恢复匹配</p></div>
+      <div className="settings-option"><div><Checkbox label="允许展示资料并参与匹配" checked={user.matching_enabled !== false} disabled={matchingBusy} onChange={event => void updateMatching(event.target.checked)} /><p>暂停后不再互相推荐，也不能表达新的心意。已有的双向心动仍可查看。</p></div><span className={`settings-state ${user.matching_enabled !== false ? 'is-on' : ''}`}>{user.matching_enabled !== false ? '展示中' : '已暂停'}</span></div>
       {matchingError && <p className="settings-error" role="alert">{matchingError}</p>}
-      <div className="settings-privacy-note"><ShieldCheck size={18} /><p>校园邮箱仅在双方互相表达想认识后交换；学生证仅用于入驻审核，不会显示在交友资料中。</p></div>
+      <div className="settings-privacy-note"><ShieldCheck size={18} /><p>双方同意后才交换邮箱。学生证仅用于审核。</p></div>
     </section>
 
     <section className="settings-section" aria-labelledby="settings-security-title">

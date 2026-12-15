@@ -11,19 +11,20 @@ import (
 	"io"
 	"log"
 	"mime/multipart"
+	"net"
 	"net/http"
-	"net/smtp"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
-	_ "modernc.org/sqlite"
 )
 
 type App struct {
+	mail                          *mailer
 	db                            *sql.DB
 	dev                           bool
 	origin, uploadDir, adminEmail string
@@ -85,39 +86,41 @@ type input struct {
 	Media       *MediaShelf       `json:"media"`
 	Preferences *MatchPreferences `json:"preferences"`
 	Decision    string            `json:"decision"`
+	Reason      string            `json:"reason"`
 }
 
 func main() {
 	if err := loadDotEnv(".env"); err != nil {
 		log.Fatal(err)
 	}
-	path := env("DB_PATH", "data/matchmates.db")
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		log.Fatal(err)
-	}
-	db, err := sql.Open("sqlite", path)
+	db, err := openDatabase()
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer db.Close()
-	db.SetMaxOpenConns(1)
-	if err := migrate(db); err != nil {
-		log.Fatal(err)
-	}
 	dev := os.Getenv("APP_ENV") == "development"
 	promoCodeKey, err := loadPromoCodeKey(os.Getenv("PROMO_CODE_KEY"), dev)
 	if err != nil {
 		log.Fatal(err)
 	}
 	a := &App{db: db, dev: dev, origin: os.Getenv("FRONTEND_ORIGIN"), uploadDir: env("UPLOAD_DIR", "uploads"), adminEmail: strings.ToLower(os.Getenv("ADMIN_EMAIL")), promoCodeKey: promoCodeKey, tmdbToken: os.Getenv("TMDB_READ_ACCESS_TOKEN"), tmdbAPIKey: os.Getenv("TMDB_API_KEY")}
-	if !a.dev && (a.origin == "" || a.adminEmail == "" || os.Getenv("SMTP_HOST") == "") {
-		log.Fatal("production requires FRONTEND_ORIGIN, ADMIN_EMAIL and SMTP_HOST")
+	a.mail, err = loadMailer(dev)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if a.mail != nil && a.mail.apiKey != "" {
+		log.Print("mail provider: Resend")
+	}
+	if !a.dev {
+		if err := validateProduction(a.origin, a.adminEmail); err != nil {
+			log.Fatal(err)
+		}
 	}
 	if err := os.MkdirAll(a.uploadDir, 0700); err != nil {
 		log.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { send(w, 200, map[string]any{"ok": true}) })
+	mux.HandleFunc("GET /api/health", a.health)
 	mux.HandleFunc("POST /api/register", a.register)
 	mux.HandleFunc("POST /api/resend-code", a.resendCode)
 	mux.HandleFunc("POST /api/verify-email", a.verifyEmail)
@@ -145,15 +148,22 @@ func main() {
 	mux.HandleFunc("POST /api/admin/reviews/{id}", a.adminDecision)
 	mux.HandleFunc("GET /api/admin/cards/{id}", a.adminCard)
 	a.registerUserManagementRoutes(mux)
-	log.Printf("API listening on %s", env("PORT", "8080"))
-	log.Fatal(http.ListenAndServe(":"+env("PORT", "8080"), a.headers(mux)))
+	mux.HandleFunc("GET /api/site", a.siteInfo)
+	mux.HandleFunc("PUT /api/admin/site", a.updateSiteInfo)
+	addr := net.JoinHostPort(os.Getenv("BIND_HOST"), env("PORT", "8080"))
+	log.Printf("API listening on %s using %s", addr, env("DB_DRIVER", "sqlite"))
+	server := &http.Server{Addr: addr, Handler: a.headers(mux), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second}
+	log.Fatal(server.ListenAndServe())
 }
 
 func migrate(db *sql.DB) error {
+	if mariaDB(db) {
+		return migrateMariaDB(db)
+	}
 	_, err := db.Exec(`PRAGMA foreign_keys=ON;
 	CREATE TABLE IF NOT EXISTS users (
 	 id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, nickname TEXT NOT NULL,
-	 gender TEXT NOT NULL DEFAULT '', seeking TEXT NOT NULL DEFAULT '', major TEXT NOT NULL DEFAULT '', campus TEXT NOT NULL DEFAULT '雁栖湖',
+	 gender TEXT NOT NULL DEFAULT '', seeking TEXT NOT NULL DEFAULT '', major TEXT NOT NULL DEFAULT '', campus TEXT NOT NULL DEFAULT '',
 	 intro TEXT NOT NULL DEFAULT '', hobbies TEXT NOT NULL DEFAULT '[]', media_shelf TEXT NOT NULL DEFAULT '{}', match_preferences TEXT NOT NULL DEFAULT '{}', email_verified INTEGER NOT NULL DEFAULT 0,
 	 paid INTEGER NOT NULL DEFAULT 0, card_status TEXT NOT NULL DEFAULT 'none', card_path TEXT NOT NULL DEFAULT '', card_submitted_at INTEGER NOT NULL DEFAULT 0, avatar_path TEXT NOT NULL DEFAULT '', matching_enabled INTEGER NOT NULL DEFAULT 1,
 	 created_at INTEGER NOT NULL
@@ -165,7 +175,11 @@ func migrate(db *sql.DB) error {
 	CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 	CREATE TABLE IF NOT EXISTS likes (from_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, to_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at INTEGER NOT NULL, PRIMARY KEY(from_id,to_id));
 	CREATE TABLE IF NOT EXISTS review_events (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, reviewer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, decision TEXT NOT NULL, created_at INTEGER NOT NULL);
-	CREATE INDEX IF NOT EXISTS review_events_recent ON review_events(created_at DESC, id DESC);`)
+	CREATE TABLE IF NOT EXISTS site_info (
+  id INTEGER PRIMARY KEY CHECK(id=1), introduction TEXT NOT NULL DEFAULT '', notice TEXT NOT NULL DEFAULT '', contact TEXT NOT NULL DEFAULT '', revision INTEGER NOT NULL DEFAULT 0
+ );
+ INSERT OR IGNORE INTO site_info(id) VALUES(1);
+ CREATE INDEX IF NOT EXISTS review_events_recent ON review_events(created_at DESC, id DESC);`)
 	if err != nil {
 		return err
 	}
@@ -229,6 +243,9 @@ func migrate(db *sql.DB) error {
 	if err := migrateUserManagement(db); err != nil {
 		return err
 	}
+	if err := ensureColumn(db, "review_events", "reason", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
 	return migrateNotifications(db)
 }
 func env(key, fallback string) string {
@@ -281,6 +298,7 @@ func (a *App) headers(next http.Handler) http.Handler {
 			w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,OPTIONS")
 			w.Header().Set("Vary", "Origin")
 		}
+		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		if r.Method == "OPTIONS" {
@@ -312,6 +330,9 @@ func (a *App) getUser(id string) (User, error) {
 	_ = json.Unmarshal([]byte(prefs), &u.Preferences)
 	if u.Hobbies == nil {
 		u.Hobbies = []string{}
+	}
+	if u.Preferences.Available == nil {
+		u.Preferences.Available = []string{}
 	}
 	if u.Preferences.Values == nil {
 		u.Preferences.Values = []string{}
@@ -376,7 +397,7 @@ func (a *App) session(w http.ResponseWriter, r *http.Request, id string) error {
 	if count, err := result.RowsAffected(); err != nil || count != 1 {
 		return errAccountSuspended
 	}
-	http.SetCookie(w, &http.Cookie{Name: "mm_session", Value: token, Path: "/", HttpOnly: true, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", SameSite: http.SameSiteLaxMode, MaxAge: 30 * 24 * 3600})
+	http.SetCookie(w, &http.Cookie{Name: "mm_session", Value: token, Path: "/", HttpOnly: true, Secure: !a.dev || r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", SameSite: http.SameSiteLaxMode, MaxAge: 30 * 24 * 3600})
 	return nil
 }
 
@@ -416,26 +437,31 @@ func (a *App) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	_, err = tx.Exec(`INSERT INTO users(id,email,password_hash,nickname,gender,seeking,created_at) VALUES(?,?,?,?,?,?,?)`, id, v.Email, string(hash), v.Nickname, v.Gender, v.Seeking, time.Now().Unix())
+	_, err = tx.Exec(`INSERT INTO users(id,email,password_hash,nickname,gender,seeking,campus,created_at) VALUES(?,?,?,?,?,?,'',?)`, id, v.Email, string(hash), v.Nickname, v.Gender, v.Seeking, time.Now().Unix())
 	if err != nil {
 		fail(w, 409, "该邮箱已注册")
 		return
 	}
-	_, err = tx.Exec(`INSERT INTO email_codes(user_id,code_hash,expires_at) VALUES(?,?,?)`, id, digest(code), time.Now().Add(10*time.Minute).Unix())
+	_, err = tx.Exec(`INSERT INTO email_codes(user_id,code_hash,expires_at) VALUES(?,?,?)`, id, digest(code), time.Now().Add(codeLifetime).Unix())
 	if err != nil {
 		fail(w, 500, "注册失败")
-		return
-	}
-	if err = sendCode(v.Email, code, a.dev); err != nil {
-		fail(w, 503, "邮件发送失败，请检查邮件服务配置")
 		return
 	}
 	if err = tx.Commit(); err != nil {
 		fail(w, 500, "注册失败")
 		return
 	}
+	// Release the single database connection before contacting the provider.
+	if err = a.sendCode(r.Context(), v.Email, code, registrationCode); err != nil {
+		log.Printf("registration email: %v", err)
+		if _, cleanupErr := a.db.Exec(`DELETE FROM users WHERE id=? AND email_verified=0 AND EXISTS (SELECT 1 FROM email_codes WHERE user_id=? AND code_hash=?)`, id, id, digest(code)); cleanupErr != nil {
+			log.Print("failed to clean up pending registration")
+		}
+		fail(w, 503, "验证码发送失败，请稍后重试")
+		return
+	}
 	out := map[string]any{"message": "验证码已发送，有效期 10 分钟"}
-	if a.dev && os.Getenv("SMTP_HOST") == "" {
+	if a.dev && a.mail == nil {
 		out["dev_code"] = code
 	}
 	send(w, 201, out)
@@ -445,9 +471,10 @@ func (a *App) resendCode(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &v) {
 		return
 	}
+	email := strings.ToLower(strings.TrimSpace(v.Email))
 	var id, hash string
 	var verified int
-	err := a.db.QueryRow(`SELECT id,password_hash,email_verified FROM users WHERE email=?`, strings.ToLower(strings.TrimSpace(v.Email))).Scan(&id, &hash, &verified)
+	err := a.db.QueryRow(`SELECT id,password_hash,email_verified FROM users WHERE email=?`, email).Scan(&id, &hash, &verified)
 	if err != nil || bcrypt.CompareHashAndPassword([]byte(hash), []byte(v.Password)) != nil {
 		fail(w, 401, "邮箱或密码不正确")
 		return
@@ -456,18 +483,40 @@ func (a *App) resendCode(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "该邮箱已完成验证，请直接登录")
 		return
 	}
-	code := fmt.Sprintf("%06d", randomNumber(1000000))
-	if err := sendCode(strings.ToLower(strings.TrimSpace(v.Email)), code, a.dev); err != nil {
-		fail(w, 503, "邮件发送失败")
+	var oldHash string
+	var expires int64
+	if err := a.db.QueryRow(`SELECT code_hash,expires_at FROM email_codes WHERE user_id=?`, id).Scan(&oldHash, &expires); err != nil {
+		fail(w, 400, "请重新登录或注册")
 		return
 	}
-	_, err = a.db.Exec(`INSERT INTO email_codes(user_id,code_hash,expires_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET code_hash=excluded.code_hash,expires_at=excluded.expires_at`, id, digest(code), time.Now().Add(10*time.Minute).Unix())
+	now := time.Now()
+	if retry := expires - now.Add(codeLifetime-codeCooldown).Unix(); retry > 0 {
+		w.Header().Set("Retry-After", strconv.FormatInt(retry, 10))
+		fail(w, 429, fmt.Sprintf("请在 %d 秒后重发验证码", retry))
+		return
+	}
+	code := fmt.Sprintf("%06d", randomNumber(1000000))
+	nextExpiry := now.Add(codeLifetime).Unix()
+	// Only one concurrent request can replace the previous code.
+	result, err := a.db.Exec(`UPDATE email_codes SET code_hash=?,expires_at=? WHERE user_id=? AND code_hash=? AND expires_at=?`, digest(code), nextExpiry, id, oldHash, expires)
 	if err != nil {
 		fail(w, 500, "重发失败")
 		return
 	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		fail(w, 409, "验证码已更新，请查看校园邮箱")
+		return
+	}
+	if err := a.sendCode(r.Context(), email, code, registrationCode); err != nil {
+		log.Printf("resend registration email: %v", err)
+		if _, restoreErr := a.db.Exec(`UPDATE email_codes SET code_hash=?,expires_at=? WHERE user_id=? AND code_hash=? AND expires_at=?`, oldHash, expires, id, digest(code), nextExpiry); restoreErr != nil {
+			log.Print("failed to restore previous registration code")
+		}
+		fail(w, 503, "验证码发送失败，请稍后重试")
+		return
+	}
 	out := map[string]any{"message": "验证码已重新发送"}
-	if a.dev && os.Getenv("SMTP_HOST") == "" {
+	if a.dev && a.mail == nil {
 		out["dev_code"] = code
 	}
 	send(w, 200, out)
@@ -479,27 +528,6 @@ func randomNumber(max int) int {
 		panic(err)
 	}
 	return int((uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])) % uint32(max))
-}
-func sendCode(email, code string, dev bool) error {
-	return sendEmail(email, "Jianshan email verification", "您的见山验证码是 "+code+"，10 分钟内有效。", dev)
-}
-func sendEmail(email, subject, body string, dev bool) error {
-	host := os.Getenv("SMTP_HOST")
-	if host == "" {
-		if dev {
-			return nil
-		}
-		return errors.New("SMTP_HOST missing")
-	}
-	port := env("SMTP_PORT", "587")
-	user := os.Getenv("SMTP_USER")
-	pass := os.Getenv("SMTP_PASS")
-	from := env("SMTP_FROM", user)
-	if user == "" || pass == "" || from == "" {
-		return errors.New("SMTP credentials missing")
-	}
-	msg := []byte("To: " + email + "\r\nSubject: " + subject + "\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + body + "\r\n")
-	return smtp.SendMail(host+":"+port, smtp.PlainAuth("", user, pass, host), from, []string{email}, msg)
 }
 func (a *App) verifyEmail(w http.ResponseWriter, r *http.Request) {
 	var v input
@@ -612,12 +640,15 @@ func (a *App) profile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seen := map[string]bool{}
-	for _, h := range v.Hobbies {
-		if len([]rune(h)) > 30 || strings.TrimSpace(h) == "" {
-			fail(w, 400, "兴趣标签不合法")
+	for i, h := range v.Hobbies {
+		h = strings.TrimSpace(h)
+		key := strings.ToLower(h)
+		if len([]rune(h)) > 30 || h == "" || seen[key] {
+			fail(w, 400, "兴趣标签不能为空、重复或超过 30 字")
 			return
 		}
-		seen[h] = true
+		seen[key] = true
+		v.Hobbies[i] = h
 	}
 	if len(seen) < 2 || len(seen) > 20 {
 		fail(w, 400, "请选择 2–20 项兴趣")
@@ -757,11 +788,33 @@ func (a *App) candidates(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !u.MatchingEnabled {
-		send(w, 200, map[string]any{"candidates": []Candidate{}})
+	const pageSize = 12
+	q := r.URL.Query()
+	page := 1
+	if q.Has("page") {
+		var err error
+		page, err = strconv.Atoi(q.Get("page"))
+		if err != nil || page < 1 || page > 100000 {
+			fail(w, 400, "页码不正确")
+			return
+		}
+	}
+	for _, key := range []string{"campus", "time", "intent", "interest"} {
+		if !oneOf(q.Get(key), "", "0", "1") {
+			fail(w, 400, "筛选条件不正确")
+			return
+		}
+	}
+	scope := q.Get("scope")
+	if !oneOf(scope, "", "new", "sent") {
+		fail(w, 400, "筛选条件不正确")
 		return
 	}
-	rows, err := a.db.Query(`SELECT id,nickname,major,campus,intro,hobbies,media_shelf,match_preferences,avatar_path,EXISTS(SELECT 1 FROM likes WHERE from_id=? AND to_id=users.id) FROM users WHERE id<>? AND gender=? AND seeking=? AND email_verified=1 AND paid=1 AND card_status='approved' AND suspended_at=0 AND matching_enabled=1 AND length(intro)>=20`, u.ID, u.ID, u.Seeking, u.Gender)
+	if !u.MatchingEnabled {
+		send(w, 200, map[string]any{"candidates": []Candidate{}, "total": 0, "page": 1, "page_size": pageSize})
+		return
+	}
+	rows, err := a.db.Query(`SELECT id,nickname,major,campus,intro,hobbies,media_shelf,match_preferences,avatar_path,EXISTS(SELECT 1 FROM likes WHERE from_id=? AND to_id=users.id) FROM users WHERE id<>? AND gender=? AND seeking=? AND `+a.matchableCondition(), u.ID, u.ID, u.Seeking, u.Gender)
 	if err != nil {
 		fail(w, 500, "获取匹配失败")
 		return
@@ -774,18 +827,23 @@ func (a *App) candidates(w http.ResponseWriter, r *http.Request) {
 		var avatarPath string
 		var liked int
 		if rows.Scan(&c.ID, &c.Nickname, &c.Major, &c.Campus, &c.Intro, &hs, &media, &prefs, &avatarPath, &liked) != nil {
+			fail(w, 500, "获取匹配失败")
+			return
+		}
+		c.Liked = truth(liked)
+		if (scope == "new" && c.Liked) || (scope == "sent" && !c.Liked) || (q.Get("campus") == "1" && !sameCampus(u.Campus, c.Campus)) {
 			continue
 		}
 		_ = json.Unmarshal([]byte(hs), &c.Hobbies)
 		_ = json.Unmarshal([]byte(media), &c.Media)
 		c.Media.normalize()
 		_ = json.Unmarshal([]byte(prefs), &c.Preferences)
-		if len(c.Hobbies) < 2 {
+		if (q.Get("interest") == "1" && len(commonItems(u.Hobbies, c.Hobbies)) == 0) ||
+			(q.Get("intent") == "1" && (u.Preferences.Intent == "" || u.Preferences.Intent != c.Preferences.Intent)) ||
+			(q.Get("time") == "1" && len(commonItems(u.Preferences.Available, c.Preferences.Available)) == 0) {
 			continue
 		}
-		c.Score = similarity(u, c)
-		c.Reasons = matchReasons(u, c)
-		c.Liked = truth(liked)
+		c.Score, c.Reasons = compatibility(u, c)
 		if avatarPath != "" {
 			c.AvatarURL = avatarURL(c.ID, avatarPath)
 		}
@@ -801,10 +859,10 @@ func (a *App) candidates(w http.ResponseWriter, r *http.Request) {
 		}
 		return result[i].Score > result[j].Score
 	})
-	if len(result) > 30 {
-		result = result[:30]
-	}
-	send(w, 200, map[string]any{"candidates": result})
+	total := len(result)
+	page = min(page, max(1, (total+pageSize-1)/pageSize))
+	start := (page - 1) * pageSize
+	send(w, 200, map[string]any{"candidates": result[start:min(start+pageSize, total)], "total": total, "page": page, "page_size": pageSize})
 }
 func (a *App) like(w http.ResponseWriter, r *http.Request) {
 	u, ok := a.mustActive(w, r)
@@ -827,7 +885,7 @@ func (a *App) like(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	_, err = tx.Exec(`INSERT OR IGNORE INTO likes(from_id,to_id,created_at) VALUES(?,?,?)`, u.ID, id, time.Now().Unix())
+	_, err = tx.Exec(`INSERT INTO likes(from_id,to_id,created_at) VALUES(?,?,?)`+a.upsert("from_id,to_id"), u.ID, id, time.Now().Unix())
 	if err != nil {
 		fail(w, 500, "操作失败")
 		return
@@ -838,7 +896,7 @@ func (a *App) like(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if truth(mutual) {
-		if err := addMutualMatchNotifications(tx, u, target); err != nil {
+		if err := a.addMutualMatchNotifications(tx, u, target); err != nil {
 			fail(w, 500, "操作失败")
 			return
 		}

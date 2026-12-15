@@ -12,8 +12,6 @@ import (
 
 const adminUserPageSize = 20
 
-const matchableUserCondition = "suspended_at=0 AND email_verified=1 AND paid=1 AND card_status='approved' AND matching_enabled=1 AND gender<>'' AND seeking<>'' AND length(intro)>=20 AND json_array_length(hobbies)>=2"
-
 func migrateUserManagement(db *sql.DB) error {
 	for _, column := range []struct{ name, definition string }{
 		{"suspended_at", "INTEGER NOT NULL DEFAULT 0"},
@@ -82,8 +80,8 @@ func (a *App) adminUsers(w http.ResponseWriter, r *http.Request) {
 	where := " WHERE 1=1"
 	args := []any{}
 	if search != "" {
-		where += " AND (instr(lower(email),lower(?))>0 OR instr(lower(nickname),lower(?))>0 OR instr(lower(id),lower(?))>0)"
-		args = append(args, search, search, search)
+		where += " AND (instr(lower(email),lower(?))>0 OR instr(lower(nickname),lower(?))>0 OR instr(lower(id),lower(?))>0 OR instr(lower(major),lower(?))>0 OR instr(lower(campus),lower(?))>0)"
+		args = append(args, search, search, search, search, search)
 	}
 	switch filter {
 	case "all":
@@ -95,10 +93,21 @@ func (a *App) adminUsers(w http.ResponseWriter, r *http.Request) {
 		where += " AND suspended_at=0 AND card_status='none'"
 	case "card_pending":
 		where += " AND suspended_at=0 AND card_status='pending'"
+	case "paused":
+		where += " AND matching_enabled=0 AND " + a.eligibleCondition()
+	case "approved":
+		where += " AND card_status='approved'"
+	case "rejected":
+		where += " AND card_status='rejected'"
+	case "recent":
+		where += " AND created_at>=?"
+		args = append(args, time.Now().Add(-7*24*time.Hour).Unix())
+	case "paid":
+		where += " AND paid=1"
 	case "active":
-		where += " AND " + matchableUserCondition
+		where += " AND " + a.matchableCondition()
 	case "inactive":
-		where += " AND NOT (" + matchableUserCondition + ")"
+		where += " AND NOT (" + a.matchableCondition() + ")"
 	default:
 		fail(w, 400, "筛选条件不正确")
 		return

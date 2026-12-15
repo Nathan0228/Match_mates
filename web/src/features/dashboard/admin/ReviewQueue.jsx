@@ -8,6 +8,7 @@ export default function ReviewQueue({ reviews, loading, onDecide }) {
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState(null)
   const [confirmDecision, setConfirmDecision] = useState('')
+  const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const query = search.trim().toLocaleLowerCase()
   const visibleReviews = query ? reviews.filter(person => `${person.nickname} ${person.email} ${person.major} ${person.campus}`.toLocaleLowerCase().includes(query)) : reviews
@@ -18,7 +19,7 @@ export default function ReviewQueue({ reviews, loading, onDecide }) {
     if (!selected || selected.id !== selectedId || !confirmDecision || busy) return
     setBusy(true)
     try {
-      if (await onDecide(selected.id, confirmDecision)) {
+      if (await onDecide(selected.id, confirmDecision, confirmDecision === 'rejected' ? reason.trim() : '')) {
         setSelectedId(null)
         setConfirmDecision('')
       }
@@ -38,7 +39,7 @@ export default function ReviewQueue({ reviews, loading, onDecide }) {
         </button>)}
       </div>
       {selected && <div className="admin-review-detail">
-        <div className="admin-review-title"><div><span className="section-kicker">APPLICATION</span><h3>{selected.nickname}的入驻申请</h3></div><span className="admin-pending-tag">待审核</span></div>
+        <div className="admin-review-title"><div><h3>{selected.nickname}的入驻申请</h3></div><span className="admin-pending-tag">待审核</span></div>
         <dl className="admin-review-fields">
           <div><dt>校园邮箱</dt><dd>{selected.email}</dd></div>
           <div><dt>专业 / 研究方向</dt><dd>{selected.major || '未填写'}</dd></div>
@@ -49,8 +50,9 @@ export default function ReviewQueue({ reviews, loading, onDecide }) {
         <iframe className="admin-proof" title={`${selected.nickname}的学生证`} src={cardUrl} key={selected.id} />
         {confirmDecision && selected.id === selectedId ? <div className="admin-confirm" role="region" aria-label="确认审核决定">
           <p>确认{confirmDecision === 'approved' ? '通过' : '拒绝'} {selected.nickname} 的申请？提交后证件文件会删除，且这次决定不能撤销。</p>
-          <div><button type="button" className="admin-cancel" onClick={() => setConfirmDecision('')} disabled={busy}>取消</button><button type="button" className={confirmDecision === 'approved' ? 'admin-approve' : 'admin-reject'} onClick={decide} disabled={busy}>{busy ? '提交中…' : `确认${confirmDecision === 'approved' ? '通过' : '拒绝'}`}</button></div>
-        </div> : <div className="admin-actions"><button type="button" className="admin-approve" onClick={() => { setSelectedId(selected.id); setConfirmDecision('approved') }}><Check size={16} /> 通过审核</button><button type="button" className="admin-reject" onClick={() => { setSelectedId(selected.id); setConfirmDecision('rejected') }}><X size={16} /> 拒绝申请</button></div>}
+          {confirmDecision === 'rejected' && <textarea aria-label="退回原因" placeholder="退回原因（将通知申请人）" maxLength={160} value={reason} onChange={event => setReason(event.target.value)} disabled={busy} />}
+          <div><button type="button" className="admin-cancel" onClick={() => setConfirmDecision('')} disabled={busy}>取消</button><button type="button" className={confirmDecision === 'approved' ? 'admin-approve' : 'admin-reject'} onClick={decide} disabled={busy || (confirmDecision === 'rejected' && !reason.trim())}>{busy ? '提交中…' : `确认${confirmDecision === 'approved' ? '通过' : '拒绝'}`}</button></div>
+        </div> : <div className="admin-actions"><button type="button" className="admin-approve" onClick={() => { setSelectedId(selected.id); setConfirmDecision('approved') }}><Check size={16} /> 通过审核</button><button type="button" className="admin-reject" onClick={() => { setSelectedId(selected.id); setReason(''); setConfirmDecision('rejected') }}><X size={16} /> 拒绝申请</button></div>}
       </div>}
     </div>}
   </>

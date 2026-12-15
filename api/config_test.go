@@ -37,3 +37,28 @@ func TestLoadDotEnvUsesLocalFileWithoutOverridingHost(t *testing.T) {
 		t.Fatalf("invalid file error = %v", err)
 	}
 }
+
+func TestProductionSettings(t *testing.T) {
+	t.Setenv("RESEND_API_KEY", "")
+	t.Setenv("RESEND_FROM", "")
+	for _, key := range []string{"SMTP_HOST", "SMTP_USER", "SMTP_PASS"} {
+		t.Setenv(key, "example")
+	}
+	const admin = "test@mails.ucas.ac.cn"
+	const origin = "https://meet.example.com"
+	if err := validateProduction(origin, admin); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"http://example.com", origin + "/", origin + "/api", "https://", ""} {
+		if validateProduction(bad, admin) == nil {
+			t.Fatalf("invalid origin: %s", bad)
+		}
+	}
+	if m, err := loadMailer(false); err != nil || m.smtpHost != "example" {
+		t.Fatal("SMTP configuration rejected")
+	}
+	t.Setenv("SMTP_PASS", "")
+	if _, err := loadMailer(false); err == nil {
+		t.Fatal("missing SMTP password accepted")
+	}
+}

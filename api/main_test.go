@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"encoding/json"
 	"math"
 	"net/http"
@@ -9,8 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	_ "modernc.org/sqlite"
 )
 
 func TestSimilarityIdentity(t *testing.T) {
@@ -72,7 +69,7 @@ func TestCampusEmail(t *testing.T) {
 }
 
 func TestMatchingRequiresReciprocalDirectionAndLikes(t *testing.T) {
-	db, err := sql.Open("sqlite", ":memory:")
+	db, err := testDatabase(t)
 	if err != nil {
 		t.Fatal(err)
 	}

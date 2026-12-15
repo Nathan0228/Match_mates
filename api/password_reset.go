@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -30,9 +29,20 @@ func (a *App) requestPasswordReset(w http.ResponseWriter, r *http.Request) {
 		send(w, 200, out)
 		return
 	}
-	var requestedAt int64
-	err := a.db.QueryRow(`SELECT requested_at FROM password_reset_codes WHERE user_id=?`, id).Scan(&requestedAt)
-	if err == nil && time.Now().Unix()-requestedAt < 60 {
+	code := fmt.Sprintf("%06d", randomNumber(1000000))
+	now := time.Now()
+	tx, err := a.db.Begin()
+	if err != nil {
+		log.Print("password reset transaction unavailable")
+		send(w, 200, out)
+		return
+	}
+	defer tx.Rollback()
+	var requestedAt, expires int64
+	var oldHash string
+	var attempts int
+	err = tx.QueryRow(`SELECT requested_at,expires_at,code_hash,attempts FROM password_reset_codes WHERE user_id=?`, id).Scan(&requestedAt, &expires, &oldHash, &attempts)
+	if err == nil && requestedAt > now.Add(-codeCooldown).Unix() {
 		send(w, 200, out)
 		return
 	}
@@ -41,22 +51,26 @@ func (a *App) requestPasswordReset(w http.ResponseWriter, r *http.Request) {
 		send(w, 200, out)
 		return
 	}
-	code := fmt.Sprintf("%06d", randomNumber(1000000))
-	now := time.Now().Unix()
-	_, err = a.db.Exec(`INSERT INTO password_reset_codes(user_id,code_hash,expires_at,requested_at,attempts) VALUES(?,?,?,?,0)
-		ON CONFLICT(user_id) DO UPDATE SET code_hash=excluded.code_hash,expires_at=excluded.expires_at,requested_at=excluded.requested_at,attempts=0`, id, digest(code), now+600, now)
-	if err != nil {
-		log.Printf("password reset save: %v", err)
+	_, err = tx.Exec(`INSERT INTO password_reset_codes(user_id,code_hash,expires_at,requested_at,attempts) VALUES(?,?,?,?,0)`+a.upsert("user_id", "code_hash", "expires_at", "requested_at", "attempts"), id, digest(code), now.Add(codeLifetime).Unix(), now.Unix())
+	if err != nil || tx.Commit() != nil {
+		log.Print("password reset save failed")
 		send(w, 200, out)
 		return
 	}
-	if err := sendEmail(email, "Jianshan password reset", "您的见山密码重置验证码是 "+code+"，10 分钟内有效。如果不是您本人操作，请忽略此邮件。", a.dev); err != nil {
+	if err := a.sendCode(r.Context(), email, code, resetCode); err != nil {
 		log.Printf("password reset email: %v", err)
-		_, _ = a.db.Exec(`DELETE FROM password_reset_codes WHERE user_id=? AND code_hash=?`, id, digest(code))
+		if oldHash == "" {
+			_, err = a.db.Exec(`DELETE FROM password_reset_codes WHERE user_id=? AND code_hash=? AND requested_at=?`, id, digest(code), now.Unix())
+		} else {
+			_, err = a.db.Exec(`UPDATE password_reset_codes SET code_hash=?,expires_at=?,requested_at=?,attempts=? WHERE user_id=? AND code_hash=? AND requested_at=?`, oldHash, expires, requestedAt, attempts, id, digest(code), now.Unix())
+		}
+		if err != nil {
+			log.Print("password reset cleanup failed")
+		}
 		send(w, 200, out)
 		return
 	}
-	if a.dev && os.Getenv("SMTP_HOST") == "" {
+	if a.dev && a.mail == nil {
 		out["dev_code"] = code
 	}
 	send(w, 200, out)

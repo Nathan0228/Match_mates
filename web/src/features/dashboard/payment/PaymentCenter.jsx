@@ -44,10 +44,10 @@ export default function PaymentCenter({ user, refresh, notify }) {
   const channels = data?.channels || []
 
   return <section className="payment-center">
-    <span className="section-kicker">MEMBERSHIP</span><h2>会费与兑换</h2>
-    <p className="dash-description">一次性会费 {money(data?.original_cents ?? 990)}。可使用兑换码，或用折扣码减免部分金额。</p>
+    <h2>会费与兑换</h2>
+    <p className="dash-description">一次性会费 {money(data?.original_cents ?? 990)}。</p>
     {error && <div className="form-error" role="alert">{error}</div>}
-    {paid ? <div className="payment-complete"><CheckCircle2 size={27} /><div><strong>会费已完成</strong><p>可以继续完成学生证审核与个人资料。</p></div></div> : activeOrder ? <PaymentOrder key={order.id} order={order} channels={channels} busy={busy} onSubmit={(id, transaction_ref) => act(`/payment/orders/${id}/submit`, { transaction_ref }, '已提交交易单号，等待管理员核对')} onCancel={id => act(`/payment/orders/${id}/cancel`, null, '订单已取消')} /> : <>
+    {paid ? <div className="payment-complete"><CheckCircle2 size={27} /><div><strong>会费已完成</strong></div></div> : activeOrder ? <PaymentOrder key={order.id} order={order} channels={channels} busy={busy} onSubmit={(id, transaction_ref) => act(`/payment/orders/${id}/submit`, { transaction_ref }, '已提交交易单号，等待管理员核对')} onCancel={id => act(`/payment/orders/${id}/cancel`, null, '订单已取消')} /> : <>
       <div className="payment-code-entry"><TicketPercent size={21} /><div><strong>有兑换码或折扣码？</strong><p>兑换码免除全部会费；折扣码按支付比例减免。</p></div></div>
       <div className="payment-code-form"><input value={code} onChange={event => { setCode(event.target.value); setQuote(null) }} placeholder="输入代码" maxLength={80} /><button type="button" disabled={busy || !code.trim()} onClick={applyCode}>{busy ? '验证中…' : '验证代码'}</button></div>
       {quote && <div className="payment-quote"><strong>{quote.kind === 'exchange' ? '兑换码可免除全部会费' : `支付比例 ${quote.pay_percent}% · 实付 ${money(quote.payable_cents)}`}</strong><span>原价 {money(quote.original_cents)}，减免 {money(quote.discount_cents)}</span>{quote.kind === 'exchange' && <button type="button" className="pill-btn payment-primary" disabled={busy} onClick={() => act('/payment/redeem', { code }, '兑换成功，会费已完成', true)}>确认兑换</button>}</div>}

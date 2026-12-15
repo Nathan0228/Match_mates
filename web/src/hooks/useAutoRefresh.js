@@ -1,15 +1,15 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 
 export default function useAutoRefresh(refresh, enabled = true, intervalMs = 30000) {
-  const running = useRef(false)
 
   useEffect(() => {
     if (!enabled) return
     let mounted = true
+    let running = false
     const run = async () => {
-      if (!mounted || document.visibilityState === 'hidden' || running.current) return
-      running.current = true
-      try { await refresh() } finally { running.current = false }
+      if (!mounted || document.visibilityState === 'hidden' || running) return
+      running = true
+      try { await refresh() } finally { running = false }
     }
     const onVisible = () => { if (document.visibilityState === 'visible') void run() }
     void run()

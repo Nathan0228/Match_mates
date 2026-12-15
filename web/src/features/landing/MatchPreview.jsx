@@ -12,14 +12,14 @@ export default function MatchPreview({ onJoin }) {
     <section className="match-section">
       <div className="wrap match-layout">
         <Reveal className="match-copy">
-          <span className="section-kicker">MADE FOR YOU</span>
+
           <h2>兴趣相投，<br /><em>心意也相近。</em></h2>
-          <p>填写简短介绍、兴趣与相处偏好后，见山会在你选择的交友方向中推荐同学。资料契合只是认识的起点，真正的故事由你们书写。</p>
-          {['按彼此的交友方向匹配', '共同兴趣与相处偏好参与排序', '匹配分是认识的线索，不是好感概率'].map(text => <div className="feature-row" key={text}><span className="feature-icon"><Check size={17} /></span><span>{text}</span></div>)}
+          <p>从共同喜欢的电影、一本书或一次周末徒步聊起。</p>
+          {['按彼此的交友方向匹配', '按目标、兴趣、空闲时间和相处偏好推荐', '可筛选同校区、共同兴趣和空闲时间'].map(text => <div className="feature-row" key={text}><span className="feature-icon"><Check size={17} /></span><span>{text}</span></div>)}
           <button className="under-btn" onClick={onJoin}>填写我的介绍 <ArrowUpRight size={16} /></button>
         </Reveal>
         <Reveal className="profile-stack" delay={90}>
-          <div className="stack-label">一张未来可能出现的相遇卡片 <span>示意展示</span></div>
+          <div className="stack-label"><span>推荐示例</span></div>
           {profiles.map((profile, index) => <div className={`example-card example-${index} ${profile.color}`} key={profile.name}>
             <div className="avatar"><span>{profile.name.slice(0, 1)}</span></div>
             <div className="example-detail">

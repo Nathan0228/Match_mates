@@ -17,3 +17,12 @@ export const rhythms = [
   { value: 'flexible', label: '比较弹性' },
   { value: 'late', label: '夜间活跃' },
 ]
+
+export const intents = [
+  { value: 'friends', label: '结交朋友' },
+  { value: 'dating', label: '认真恋爱' },
+  { value: 'open', label: '顺其自然' },
+]
+
+export const availability = ['工作日白天', '工作日晚上', '周末白天', '周末晚上']
+export const intentLabel = value => intents.find(item => item.value === value)?.label

@@ -32,7 +32,7 @@ export default function MediaCollectionsEditor({ media, onChange }) {
 
   return <section className="media-editor" aria-labelledby="media-editor-title">
     <h3 id="media-editor-title">我的作品清单</h3>
-    <p className="field-hint">用几部作品介绍现在的你。每类最多 5 项，想分享多少都由你决定。</p>
+    <p className="field-hint">每类最多 5 项。喜欢同一部作品，也会增加契合分。</p>
     <div className="media-editor-categories">
       {mediaCategories.map(category => {
         const Icon = icons[category.key]

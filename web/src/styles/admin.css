@@ -8,8 +8,8 @@
 @keyframes admin-refresh-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.admin-refresh.is-refreshing svg{animation:none}}
 .admin-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:27px}
-.admin-stats>div{display:grid;gap:7px;min-width:0;padding:16px;border:1px solid #e7eee6;border-radius:12px;background:#f9fbf7;color:#5f8b6a}
-.admin-stats span{font-size:10px;color:#8d9c8f}
+.admin-stats>div,.admin-stats>button{display:grid;gap:7px;min-width:0;padding:16px;border:1px solid #e7eee6;border-radius:12px;background:#f9fbf7;color:#5f8b6a}
+.admin-stats span{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#597661}
 .admin-stats strong{font-size:25px;color:#2c5140;line-height:1}
 .admin-tabs{display:flex;gap:23px;border-bottom:1px solid #e4ebe3;overflow-x:auto}
 .admin-tabs button{display:flex;align-items:center;gap:7px;border:0;border-bottom:2px solid transparent;background:none;color:#8c9d8f;padding:11px 2px;font-size:12px;font-weight:700;white-space:nowrap}
@@ -148,3 +148,29 @@
 .admin-announcement-list time{color:#91a495;font-size:10px;text-align:right}
 .admin-announcement-list p{margin:8px 0 0;color:#647b69;font-size:11px}
 @media(max-width:700px){.admin-announcement-form input,.admin-announcement-form textarea{font-size:16px}.admin-announcement-form__foot button,.admin-announcement-preview button{min-height:44px}.admin-announcement-list article>div{flex-direction:column;gap:4px}.admin-announcement-list time{text-align:left}}
+
+.admin-tabs{flex-wrap:wrap;gap:0 19px;margin-top:14px}
+.admin-tabs button{color:#637a69}
+.overview h3{margin:24px 0 12px;font-size:16px}
+.overview-tasks{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}
+.overview-tasks button{display:flex;align-items:center;gap:12px;padding:20px;border:0;border-radius:14px;background:#285741;color:white;text-align:left;font-size:14px}
+.overview-tasks button+button{background:#f7efdf;color:#745330}
+.overview-tasks strong{margin-left:auto;font-size:23px}
+.overview-tasks button:hover{filter:brightness(.95)}
+.overview .admin-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.overview .match-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.admin-stats>button{text-align:left;background:white;gap:14px}
+.admin-stats>button:hover{border-color:#9abda2;background:#f5faf5}
+.admin-confirm textarea{margin-top:10px;resize:vertical;border:1px solid #eadcc7;border-radius:8px;width:100%;padding:10px;font-size:13px}
+.admin-history-item small{overflow-wrap:anywhere;white-space:normal}
+@media(max-width:800px){
+  .overview .admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .overview-tasks{grid-template-columns:1fr}
+  .overview-tasks button{padding:13px 16px}
+  .overview .match-metrics{grid-template-columns:1fr;gap:6px}
+  .match-metrics>div{display:flex;align-items:center;justify-content:space-between}
+  .match-metrics strong{font-size:18px}
+  .admin-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+  .admin-tabs button{justify-content:center;gap:3px;font-size:11px}
+  .admin-tabs span{padding:2px 4px}
+}

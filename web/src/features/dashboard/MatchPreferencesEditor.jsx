@@ -1,4 +1,4 @@
-import { contacts, paces, rhythms, values } from '../../data/preferences'
+import { availability, contacts, intents, paces, rhythms, values } from '../../data/preferences'
 import ChoiceGroup from '../../components/ChoiceGroup'
 
 const energyOptions = [1, 2, 3, 4, 5].map(value => ({
@@ -16,8 +16,15 @@ export default function MatchPreferencesEditor({ preferences, onChange }) {
   }
 
   return <section className="preference-section" aria-label="相处偏好">
-    <h3>更容易聊得来的线索</h3>
-    <p className="field-hint">这些内容会展示给符合交友方向的同学，可慢慢补充。匹配分只用于排序，不预测两个人会不会互相喜欢。</p>
+    <h3>交友与相处偏好</h3>
+    <p className="field-hint">选填，符合交友方向的同学可见。目标一致、有共同空闲时间的同学会优先推荐。</p>
+    <ChoiceGroup label="交友目标" options={intents} value={preferences.intent || ''} onChange={value => set('intent', value)} collapseOnSelect />
+    <label>通常什么时候有空？ <small>可多选</small></label>
+    <div className="interest-list">{availability.map(slot => {
+      const slots = preferences.available || []
+      const selected = slots.includes(slot)
+      return <button type="button" key={slot} aria-pressed={selected} className={selected ? 'picked' : ''} onClick={() => set('available', selected ? slots.filter(item => item !== slot) : [...slots, slot])}>{slot}</button>
+    })}</div>
     <label>相处中最看重什么？ <small>最多选 3 项</small></label>
     <div className="interest-list">{values.map(value => <button type="button" className={preferences.values?.includes(value) ? 'picked' : ''} disabled={(preferences.values?.length || 0) >= 3 && !preferences.values.includes(value)} key={value} onClick={() => toggleValue(value)}>{value}</button>)}</div>
     <div className="choice-grid">

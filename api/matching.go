@@ -7,14 +7,16 @@ import (
 // MatchPreferences contains optional, self-reported prompts. MBTI and the two
 // short texts are displayed to people but do not influence the score.
 type MatchPreferences struct {
-	Values   []string `json:"values"`
-	Pace     string   `json:"pace"`
-	Contact  string   `json:"contact"`
-	Energy   int      `json:"energy"`
-	Rhythm   string   `json:"rhythm"`
-	MBTI     string   `json:"mbti"`
-	Daily    string   `json:"daily"`
-	Together string   `json:"together"`
+	Intent    string   `json:"intent"`
+	Available []string `json:"available"`
+	Values    []string `json:"values"`
+	Pace      string   `json:"pace"`
+	Contact   string   `json:"contact"`
+	Energy    int      `json:"energy"`
+	Rhythm    string   `json:"rhythm"`
+	MBTI      string   `json:"mbti"`
+	Daily     string   `json:"daily"`
+	Together  string   `json:"together"`
 }
 
 var valueOptions = map[string]bool{
@@ -23,10 +25,16 @@ var valueOptions = map[string]bool{
 }
 
 func validPreferences(p MatchPreferences) bool {
-	if len(p.Values) > 3 {
+	if !oneOf(p.Intent, "", "friends", "dating", "open") || len(p.Values) > 3 {
 		return false
 	}
 	seen := map[string]bool{}
+	for _, slot := range p.Available {
+		if !oneOf(slot, "工作日白天", "工作日晚上", "周末白天", "周末晚上") || seen[slot] {
+			return false
+		}
+		seen[slot] = true
+	}
 	for _, v := range p.Values {
 		if !valueOptions[v] || seen[v] {
 			return false
@@ -59,7 +67,7 @@ func oneOf(value string, options ...string) bool {
 	return false
 }
 
-func similarity(u User, c Candidate) float64 {
+func baseSimilarity(u User, c Candidate) float64 {
 	var score float64
 	add := func(weight, value float64, observed bool) {
 		if observed {
@@ -74,7 +82,7 @@ func similarity(u User, c Candidate) float64 {
 	add(0.11, sameOr(u.Preferences.Contact, c.Preferences.Contact, 0.6), u.Preferences.Contact != "" && c.Preferences.Contact != "")
 	add(0.08, 1-float64(abs(u.Preferences.Energy-c.Preferences.Energy))/4, u.Preferences.Energy > 0 && c.Preferences.Energy > 0)
 	add(0.05, rhythmScore(u.Preferences.Rhythm, c.Preferences.Rhythm), u.Preferences.Rhythm != "" && c.Preferences.Rhythm != "")
-	add(0.02, sameOr(strings.TrimSpace(strings.ToLower(u.Campus)), strings.TrimSpace(strings.ToLower(c.Campus)), 0.5), u.Campus != "" && c.Campus != "")
+	add(0.02, 1, sameCampus(u.Campus, c.Campus))
 	return score
 }
 
@@ -150,23 +158,90 @@ func commonItems(a, b []string) []string {
 	}
 	result := []string{}
 	for _, item := range b {
-		if lookup[strings.ToLower(strings.TrimSpace(item))] {
+		key := strings.ToLower(strings.TrimSpace(item))
+		if key != "" && lookup[key] {
+			delete(lookup, key)
 			result = append(result, item)
 		}
 	}
 	return result
 }
 
-func matchReasons(u User, c Candidate) []string {
+func campusKey(s string) string {
+	return strings.TrimSpace(strings.TrimSuffix(strings.ToLower(strings.TrimSpace(s)), "校区"))
+}
+
+func sameCampus(a, b string) bool {
+	return campusKey(a) != "" && campusKey(a) == campusKey(b)
+}
+
+// Only compare works within a category. A conflicting creator or TMDB ID
+// distinguishes different versions of a work with the same title.
+func sharedWork(a, b MediaShelf) string {
+	right := b.collections()
+	for i, group := range a.collections() {
+		for _, x := range *group {
+			for _, y := range *right[i] {
+				if x.TMDBID > 0 && y.TMDBID > 0 {
+					if x.TMDBID == y.TMDBID {
+						return y.Title
+					}
+					continue
+				}
+				if x.Creator != "" && y.Creator != "" && !strings.EqualFold(x.Creator, y.Creator) {
+					continue
+				}
+				if strings.EqualFold(strings.TrimSpace(x.Title), strings.TrimSpace(y.Title)) {
+					return y.Title
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func similarity(u User, c Candidate) float64 {
+	score, _ := compatibility(u, c)
+	return score
+}
+
+func compatibility(u User, c Candidate) (float64, []string) {
+	score := baseSimilarity(u, c)
 	reasons := []string{}
-	if common := commonItems(u.Preferences.Values, c.Preferences.Values); len(common) > 0 {
-		reasons = append(reasons, "都看重"+common[0])
+	a, b := u.Preferences, c.Preferences
+	// Optional signals only change the score when both people provide evidence.
+	if a.Intent != "" && b.Intent != "" && a.Intent != "open" && b.Intent != "open" {
+		score *= 0.78
+		if a.Intent == b.Intent {
+			score += 0.22
+			reasons = append(reasons, "交友目标一致")
+		}
 	}
-	if common := commonItems(u.Hobbies, c.Hobbies); len(common) > 0 {
-		reasons = append(reasons, "都喜欢"+common[0])
+	if len(a.Available) > 0 && len(b.Available) > 0 {
+		score *= 0.90
+		if slots := commonItems(a.Available, b.Available); len(slots) > 0 {
+			score += 0.10
+			reasons = append(reasons, slots[0]+"都有空")
+		}
 	}
-	if u.Preferences.Pace != "" && u.Preferences.Pace == c.Preferences.Pace {
+	if shared := commonItems(u.Hobbies, c.Hobbies); len(shared) > 0 {
+		reasons = append(reasons, "都喜欢"+strings.Join(shared[:min(3, len(shared))], "、"))
+	}
+	if work := sharedWork(u.Media, c.Media); work != "" {
+		score += 0.04
+		reasons = append(reasons, "都喜欢《"+work+"》")
+	}
+	if shared := commonItems(a.Values, b.Values); len(shared) > 0 {
+		reasons = append(reasons, "都看重"+strings.Join(shared, "、"))
+	}
+	if a.Pace != "" && a.Pace == b.Pace {
 		reasons = append(reasons, "认识节奏相近")
 	}
-	return reasons
+	if a.Contact != "" && a.Contact == b.Contact {
+		reasons = append(reasons, "联系习惯相近")
+	}
+	if sameCampus(u.Campus, c.Campus) {
+		reasons = append(reasons, "同校区")
+	}
+	return min(1, score), reasons
 }

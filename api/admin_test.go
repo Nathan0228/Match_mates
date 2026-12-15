@@ -15,7 +15,7 @@ import (
 )
 
 func TestAdminReviewWorkflow(t *testing.T) {
-	db, err := sql.Open("sqlite", ":memory:")
+	db, err := testDatabase(t)
 	if err != nil {
 		t.Fatal(err)
 	}

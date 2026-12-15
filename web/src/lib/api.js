@@ -11,6 +11,7 @@ export async function request(path, options = {}) {
   if (!response.ok) {
     const error = new Error(data.error || '请求失败，请稍后再试')
     error.status = response.status
+    if (response.status === 429) error.retryAfter = Number(response.headers.get('Retry-After')) || 0
     throw error
   }
   if (options.method && options.method !== 'GET' && path !== '/logout' && !path.startsWith('/notifications') && typeof window !== 'undefined') {

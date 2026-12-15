@@ -23,7 +23,7 @@
 .nav.open{display:flex}
 .nav button{text-align:left;padding:12px 0}
 .header-actions{margin-left:auto;gap:10px}
-.header-actions .text-btn{display:none}
+.header-actions .text-btn{min-height:44px;white-space:nowrap}
 .menu-btn{display:block}
 .pill-btn.small{padding:10px 13px;font-size:11px}
 .hero-inner{grid-template-columns:1fr;padding-top:56px}
@@ -66,8 +66,7 @@
 .cta-inner{padding-top:75px;padding-bottom:80px}
 .cta-doodle{right:-15px;top:40px}
 .footer-inner{flex-wrap:wrap;gap:3px 17px;padding-top:23px;padding-bottom:28px}
-.footer-inner p{width:60%;margin:0}
-.footer-inner span{width:100%;margin:3px 0 0!important}
+.footer-inner > span{width:100%;margin:3px 0 0!important}
 .dashboard{padding:32px 0 65px}
 .onboarding{padding:20px}
 .onboarding-grid{grid-template-columns:1fr}

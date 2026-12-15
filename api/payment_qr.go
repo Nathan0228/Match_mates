@@ -102,7 +102,7 @@ func (a *App) adminUploadPaymentQR(w http.ResponseWriter, r *http.Request) {
 	}
 	var oldPath string
 	_ = a.db.QueryRow(`SELECT image_path FROM payment_qr WHERE channel=?`, channel).Scan(&oldPath)
-	_, err = a.db.Exec(`INSERT INTO payment_qr(channel,image_path,payee_name,version,active,updated_at) VALUES(?,?,?,?,1,?) ON CONFLICT(channel) DO UPDATE SET image_path=excluded.image_path,payee_name=excluded.payee_name,version=excluded.version,updated_at=excluded.updated_at`, channel, path, payeeName, randomHex(12), time.Now().Unix())
+	_, err = a.db.Exec(`INSERT INTO payment_qr(channel,image_path,payee_name,version,active,updated_at) VALUES(?,?,?,?,1,?)`+a.upsert("channel", "image_path", "payee_name", "version", "updated_at"), channel, path, payeeName, randomHex(12), time.Now().Unix())
 	if err != nil {
 		_ = os.Remove(path)
 		fail(w, 500, "保存收款码失败")

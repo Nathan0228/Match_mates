@@ -11,7 +11,7 @@ export default function PaymentOrder({ order, channels, busy, onSubmit, onCancel
   const rejected = order.status === 'rejected'
 
   return <div className="payment-order">
-    <div className="payment-order-head"><div><span className="section-kicker">PAYMENT ORDER</span><h3>{rejected ? '核款未通过，请核对信息' : order.status === 'submitted' ? '已提交，等待人工核款' : '扫码支付会费'}</h3></div><span className="payment-order-status">{awaiting ? '待付款' : rejected ? '可重新提交' : '待核款'}</span></div>
+    <div className="payment-order-head"><div><h3>{rejected ? '核款未通过，请核对信息' : order.status === 'submitted' ? '已提交，等待人工核款' : '扫码支付会费'}</h3></div><span className="payment-order-status">{awaiting ? '待付款' : rejected ? '可重新提交' : '待核款'}</span></div>
     <dl className="payment-order-meta">
       <div><dt>订单号</dt><dd>{order.id}</dd></div><div><dt>收款方式</dt><dd>{channelName(order.channel)}</dd></div>
       <div><dt>原价</dt><dd>{money(order.original_cents)}</dd></div><div><dt>优惠</dt><dd>-{money(order.discount_cents)}</dd></div>
