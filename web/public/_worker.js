@@ -1,6 +1,13 @@
-// Pages forwards only /api/* so cookies stay on the frontend's hostname.
-export async function onRequest({ env, request }) {
-  const incoming = new URL(request.url)
+// Vite copies this Pages advanced-mode worker into the root of dist.
+export default {
+  fetch(request, env) {
+    const incoming = new URL(request.url)
+    if (!incoming.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
+    return forwardApi(request, env, incoming)
+  },
+}
+
+async function forwardApi(request, env, incoming) {
   let upstream
   try {
     upstream = new URL(env.API_ORIGIN)
@@ -16,15 +23,15 @@ export async function onRequest({ env, request }) {
   const headers = new Headers(request.headers)
   headers.delete('host')
   headers.set('X-Forwarded-Proto', incoming.protocol.slice(0, -1))
+  headers.set('Cache-Control', 'no-store')
   try {
     const response = await fetch(upstream, {
       method: request.method,
       headers,
       body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body,
       redirect: 'manual',
-      cache: 'no-store',
     })
-    return new Response(response.body, { status: response.status, headers: response.headers })
+    return response
   } catch {
     return Response.json({ error: '后端服务暂时不可用' }, { status: 502 })
   }

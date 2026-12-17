@@ -122,7 +122,7 @@ curl -fsS https://api.example.com/api/health
 
 ## 5. 部署 Cloudflare Pages
 
-将完整项目提交到连接 Pages 的 Git 仓库。确保包含根目录的 `Algo.md`、`web/functions/api/[[path]].js`、`web/public/_routes.json`、前端源码及依赖锁文件。匹配策略页构建时会读取 `../Algo.md`。不要只上传 `dist` 静态文件。
+将完整项目提交到连接 Pages 的 Git 仓库。匹配策略页构建时会读取 `../Algo.md`。Vite 会把 `web/public/_worker.js` 和 `web/public/_routes.json` 复制到 `web/dist` 根目录。Pages 通过[高级模式](https://developers.cloudflare.com/pages/functions/advanced-mode/)转发 `/api/*`，其他路径继续提供静态页面。无需单独发布 Worker。
 
 | Pages 设置 | 值 |
 | --- | --- |
@@ -151,7 +151,8 @@ curl -fsSL https://meet.example.com/matching.html | grep '候选资格与评分'
 | --- | --- |
 | 容器重启或不健康 | 检查日志，确认 MariaDB TCP 登录、环境变量、上传目录属主和端口 |
 | API 源站 502 | 先确认本机健康检查成功，再检查 Caddy 转发地址 |
-| Pages 返回 HTML 或 503 | 检查 Functions 是否一同部署、`API_ORIGIN` 和 `_routes.json` |
+| 前端域名的 `/api/health` 返回首页，注册返回 405 | 核对生产部署的 Git 提交、构建输出目录及其根目录下的 `_worker.js` 和 `_routes.json`。确认自定义域名绑定到该 Pages 项目 |
+| Pages 返回 503 和 `API_ORIGIN 配置错误` | 在 Production 设置 API 源站的 HTTPS 地址，不能用前端域名，保存后重新部署 |
 | 写操作报来源不允许 | 比较浏览器地址栏的源和 `FRONTEND_ORIGIN`，修改后重建容器 |
 | 仅 TMDB 502 | 检查 VPS 网络和 TMDB 凭证，避免复用开发机代理 |
 
