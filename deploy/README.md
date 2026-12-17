@@ -10,7 +10,7 @@
 | 数据库 | `127.0.0.1:3306/match_mates` | VPS 项目根目录的 `.env.production` |
 | 持久文件 | `/opt/match-mates/data/uploads` | 容器内 `/data/uploads` |
 
-浏览器只请求前端域名下的 `/api/*`。Pages Functions 转发到 Caddy，由 Caddy 保留完整路径转给 Go。API 容器采用 [Docker 的 host 网络](https://docs.docker.com/engine/network/drivers/host/)，与宿主机共享网络，只监听回环地址，无需将 18080、3306 开放给公网。先确认 VPS 上没有其他服务占用 18080。
+正式站点 `https://ucas.findingai.top` 的浏览器直接请求 `https://match-mates-api.findingai.top/api/*`。后端 `FRONTEND_ORIGIN` 必须等于前端的 HTTPS 源。其他站点默认使用 Pages 同源转发。两种方式都由 Caddy 保留完整路径转给 Go。API 容器采用 [Docker 的 host 网络](https://docs.docker.com/engine/network/drivers/host/)，与宿主机共享网络，只监听回环地址，无需将 18080、3306 开放给公网。先确认 VPS 上没有其他服务占用 18080。
 
 **数据范围**　本方案初始化新库，不会把本地 SQLite 的账号、订单、审核记录或文件复制到 VPS。已有正式数据时先备份并单独安排迁移，不能直接把 SQLite 的 SQL 导出导入 MariaDB。当前按一个 API 实例、单连接串行处理数据库事务设计。
 
@@ -130,14 +130,16 @@ curl -fsS https://api.example.com/api/health
 | Build command | `npm run build` |
 | Build output directory | `dist` |
 | NODE_VERSION | `24` |
-| Production 变量 API_ORIGIN | `https://api.example.com`，不带 `/api` |
-| VITE_API_BASE_URL | 不设置 |
+| Production 变量 API_ORIGIN | Pages 同源转发的目标，如 `https://api.example.com`，不带 `/api` |
+| VITE_API_BASE_URL | 默认留空。如要指定浏览器直连的 API 地址，在 Production 构建环境设置同站点的 HTTPS 源，不含 `/api`。此变量优先于代码中的正式站点默认值 |
 
 在 Pages 绑定前端域名，确保与后端的 `FRONTEND_ORIGIN` 完全一致。修改 Pages 变量后重新部署。预览环境不要指向正式用户库。数据库、Resend 或 SMTP、优惠代码密钥与 TMDB 凭证仅放在后端。
 
 [Pages 构建设置](https://developers.cloudflare.com/pages/configuration/build-configuration/) · [Functions 路由](https://developers.cloudflare.com/pages/functions/routing/) · [环境变量](https://developers.cloudflare.com/pages/functions/bindings/)
 
 ## 6. 验收与维护
+
+正式站点在浏览器网络面板确认 `/api/site`、`/api/me` 和注册请求的主机为 `match-mates-api.findingai.top`。未登录时 `/api/me` 返回 401 属正常现象。直连模式下用 API 域名检查前两项，同源转发模式使用前端域名。匹配策略页始终使用前端域名。
 
 ```bash
 curl -fsS https://meet.example.com/api/health

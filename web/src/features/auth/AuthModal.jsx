@@ -67,8 +67,9 @@ export default function AuthModal({ mode, setMode, onClose, onAuth }) {
       })
       showCodeForm(data, reset ? 'reset' : 'verify')
     } catch (err) {
-      if (!reset && err.status === 429 && err.retryAfter) {
-        startCooldown(err.retryAfter)
+      if (!reset && err.status === 429) {
+        // A cross-origin API may not expose the Retry-After response header.
+        startCooldown(err.retryAfter || 60)
         setMode('verify')
         setNotice('请使用已发送至校园邮箱的验证码')
       } else setError(err.message)
